@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Infinite Bouncing DVD Logos</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #0d0d0d;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: white;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+    }
+    #controls {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(25, 25, 25, 0.8);
+      backdrop-filter: blur(8px);
+      padding: 15px 20px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 10;
+    }
+    .btn-group {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    button:active {
+      transform: scale(0.96);
+    }
+    button.secondary {
+      background: #374151;
+    }
+    button.secondary:hover {
+      background: #4b5563;
+    }
+    .stats {
+      font-size: 0.9rem;
+      color: #d1d5db;
+      display: flex;
+      gap: 16px;
+    }
+    .stats span {
+      font-weight: bold;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="controls">
+    <div class="btn-group">
+      <button id="addOne">+1 DVD</button>
+      <button id="addTen" class="secondary">+10</button>
+      <button id="addHundred" class="secondary">+100</button>
+      <button id="reset" class="secondary">Reset</button>
+    </div>
+    <div class="stats">
+      <div>Logos: <span id="count">1</span></div>
+      <div>Corner Hits: <span id="corners">0</span></div>
+    </div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    const countEl = document.getElementById('count');
+    const cornersEl = document.getElementById('corners');
+
+    let width, height;
+    let logos = [];
+    let cornerHits = 0;
+
+    // Classic neon DVD screensaver palette
+    const colors = [
+      '#ff0055', '#00ffaa', '#00aaff', '#ffaa00', 
+      '#aa00ff', '#ff2a00', '#00ff2a', '#ffff00'
+    ];
+
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class DVDLogo {
+      constructor(x, y) {
+        this.w = 130;
+        this.h = 65;
+        // Spawn at given coordinates or random safe spot
+        this.x = x !== undefined ? Math.min(Math.max(0, x - this.w / 2), width - this.w) : Math.random() * (width - this.w);
+        this.y = y !== undefined ? Math.min(Math.max(0, y - this.h / 2), height - this.h) : Math.random() * (height - this.h);
+        
+        const speed = 3;
+        this.vx = (Math.random() < 0.5 ? -1 : 1) * speed;
+        this.vy = (Math.random() < 0.5 ? -1 : 1) * speed;
+        this.color = colors[Math.floor(Math.random() * colors.length)];
+      }
+
+      pickNewColor() {
+        let nextColor;
+        do {
+          nextColor = colors[Math.floor(Math.random() * colors.length)];
+        } while (nextColor === this.color);
+        this.color = nextColor;
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+
+        let hitX = false;
+        let hitY = false;
+
+        // Horizontal wall bounce
+        if (this.x <= 0) {
+          this.x = 0;
+          this.vx *= -1;
+          hitX = true;
+        } else if (this.x + this.w >= width) {
+          this.x = width - this.w;
+          this.vx *= -1;
+          hitX = true;
+        }
+
+        // Vertical wall bounce
+        if (this.y <= 0) {
+          this.y = 0;
+          this.vy *= -1;
+          hitY = true;
+        } else if (this.y + this.h >= height) {
+          this.y = height - this.h;
+          this.vy *= -1;
+          hitY = true;
+        }
+
+        if (hitX || hitY) {
+          this.pickNewColor();
+        }
+
+        // Check for exact corner hit
+        if (hitX && hitY) {
+          cornerHits++;
+          cornersEl.textContent = cornerHits;
+        }
+      }
+
+      draw() {
+        ctx.fillStyle = this.color;
+        
+        // "DVD" Bold Italic Text
+        ctx.font = 'italic 900 42px Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('DVD', this.x + this.w / 2, this.y + 24);
+
+        // Disc Oval underneath
+        ctx.beginPath();
+        ctx.ellipse(this.x + this.w / 2, this.y + 50, 52, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner disc cutout (matches background)
+        ctx.fillStyle = '#0d0d0d';
+        ctx.beginPath();
+        ctx.ellipse(this.x + this.w / 2, this.y + 50, 16, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // "VIDEO" sub-label
+        ctx.font = 'bold 8px Arial, sans-serif';
+        ctx.fillText('V I D E O', this.x + this.w / 2, this.y + 50);
+      }
+    }
+
+    function spawnLogos(amount, x, y) {
+      for (let i = 0; i < amount; i++) {
+        logos.push(new DVDLogo(x, y));
+      }
+      countEl.textContent = logos.length;
+    }
+
+    // Button Controls
+    document.getElementById('addOne').addEventListener('click', () => spawnLogos(1));
+    document.getElementById('addTen').addEventListener('click', () => spawnLogos(10));
+    document.getElementById('addHundred').addEventListener('click', () => spawnLogos(100));
+    document.getElementById('reset').addEventListener('click', () => {
+      logos = [];
+      cornerHits = 0;
+      cornersEl.textContent = 0;
+      spawnLogos(1);
+    });
+
+    // Click anywhere on the canvas to spawn a logo right under your cursor
+    canvas.addEventListener('mousedown', (e) => {
+      spawnLogos(1, e.clientX, e.clientY);
+    });
+
+    // Start with 1 logo
+    spawnLogos(1);
+
+    // Animation Loop
+    function animate() {
+      ctx.fillStyle = '#0d0d0d';
+      ctx.fillRect(0, 0, width, height);
+
+      for (let i = 0; i < logos.length; i++) {
+        logos[i].update();
+        logos[i].draw();
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
