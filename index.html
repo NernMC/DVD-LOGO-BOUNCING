@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Infinite Bouncing DVD Logos</title>
+  <title>Infinite Bouncing DVD Logos (Physics + Speed)</title>
   <style>
     * {
       margin: 0;
@@ -24,15 +24,16 @@
       position: fixed;
       top: 20px;
       left: 20px;
-      background: rgba(25, 25, 25, 0.8);
+      background: rgba(25, 25, 25, 0.85);
       backdrop-filter: blur(8px);
-      padding: 15px 20px;
+      padding: 16px 20px;
       border-radius: 12px;
       border: 1px solid rgba(255, 255, 255, 0.15);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
       z-index: 10;
+      min-width: 270px;
     }
     .btn-group {
       display: flex;
@@ -42,11 +43,12 @@
       background: #2563eb;
       color: white;
       border: none;
-      padding: 8px 14px;
+      padding: 8px 12px;
       border-radius: 6px;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s, transform 0.1s;
+      flex: 1;
     }
     button:hover {
       background: #1d4ed8;
@@ -60,11 +62,32 @@
     button.secondary:hover {
       background: #4b5563;
     }
-    .stats {
-      font-size: 0.9rem;
-      color: #d1d5db;
+    .control-row {
       display: flex;
-      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.9rem;
+      color: #e5e7eb;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: #2563eb;
+      cursor: pointer;
+    }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #2563eb;
+      cursor: pointer;
+    }
+    .stats {
+      font-size: 0.85rem;
+      color: #9ca3af;
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-top: 10px;
     }
     .stats span {
       font-weight: bold;
@@ -81,6 +104,18 @@
       <button id="addHundred" class="secondary">+100</button>
       <button id="reset" class="secondary">Reset</button>
     </div>
+
+    <div class="control-row">
+      <label for="speedSlider">Speed:</label>
+      <input type="range" id="speedSlider" min="0" max="15" step="0.5" value="3">
+      <span id="speedVal" style="width: 32px; text-align: right;">3x</span>
+    </div>
+
+    <div class="control-row">
+      <label for="collideToggle" style="cursor: pointer;">Logo-to-Logo Bounce</label>
+      <input type="checkbox" id="collideToggle" checked>
+    </div>
+
     <div class="stats">
       <div>Logos: <span id="count">1</span></div>
       <div>Corner Hits: <span id="corners">0</span></div>
@@ -95,12 +130,16 @@
     
     const countEl = document.getElementById('count');
     const cornersEl = document.getElementById('corners');
+    const speedSlider = document.getElementById('speedSlider');
+    const speedValEl = document.getElementById('speedVal');
+    const collideToggle = document.getElementById('collideToggle');
 
     let width, height;
     let logos = [];
     let cornerHits = 0;
+    let baseSpeed = parseFloat(speedSlider.value);
+    let enableCollisions = collideToggle.checked;
 
-    // Classic neon DVD screensaver palette
     const colors = [
       '#ff0055', '#00ffaa', '#00aaff', '#ffaa00', 
       '#aa00ff', '#ff2a00', '#00ff2a', '#ffff00'
@@ -117,13 +156,12 @@
       constructor(x, y) {
         this.w = 130;
         this.h = 65;
-        // Spawn at given coordinates or random safe spot
         this.x = x !== undefined ? Math.min(Math.max(0, x - this.w / 2), width - this.w) : Math.random() * (width - this.w);
         this.y = y !== undefined ? Math.min(Math.max(0, y - this.h / 2), height - this.h) : Math.random() * (height - this.h);
         
-        const speed = 3;
-        this.vx = (Math.random() < 0.5 ? -1 : 1) * speed;
-        this.vy = (Math.random() < 0.5 ? -1 : 1) * speed;
+        // Store direction (-1 or 1) separately from speed so the slider updates cleanly
+        this.dirX = Math.random() < 0.5 ? -1 : 1;
+        this.dirY = Math.random() < 0.5 ? -1 : 1;
         this.color = colors[Math.floor(Math.random() * colors.length)];
       }
 
@@ -136,8 +174,8 @@
       }
 
       update() {
-        this.x += this.vx;
-        this.y += this.vy;
+        this.x += this.dirX * baseSpeed;
+        this.y += this.dirY * baseSpeed;
 
         let hitX = false;
         let hitY = false;
@@ -145,22 +183,22 @@
         // Horizontal wall bounce
         if (this.x <= 0) {
           this.x = 0;
-          this.vx *= -1;
+          this.dirX = 1;
           hitX = true;
         } else if (this.x + this.w >= width) {
           this.x = width - this.w;
-          this.vx *= -1;
+          this.dirX = -1;
           hitX = true;
         }
 
         // Vertical wall bounce
         if (this.y <= 0) {
           this.y = 0;
-          this.vy *= -1;
+          this.dirY = 1;
           hitY = true;
         } else if (this.y + this.h >= height) {
           this.y = height - this.h;
-          this.vy *= -1;
+          this.dirY = -1;
           hitY = true;
         }
 
@@ -168,7 +206,6 @@
           this.pickNewColor();
         }
 
-        // Check for exact corner hit
         if (hitX && hitY) {
           cornerHits++;
           cornersEl.textContent = cornerHits;
@@ -178,26 +215,75 @@
       draw() {
         ctx.fillStyle = this.color;
         
-        // "DVD" Bold Italic Text
         ctx.font = 'italic 900 42px Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('DVD', this.x + this.w / 2, this.y + 24);
 
-        // Disc Oval underneath
         ctx.beginPath();
         ctx.ellipse(this.x + this.w / 2, this.y + 50, 52, 9, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Inner disc cutout (matches background)
         ctx.fillStyle = '#0d0d0d';
         ctx.beginPath();
         ctx.ellipse(this.x + this.w / 2, this.y + 50, 16, 3, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // "VIDEO" sub-label
         ctx.font = 'bold 8px Arial, sans-serif';
         ctx.fillText('V I D E O', this.x + this.w / 2, this.y + 50);
+      }
+    }
+
+    // Handle bounding-box collisions between pairs of DVD logos
+    function resolveCollisions() {
+      for (let i = 0; i < logos.length; i++) {
+        for (let j = i + 1; j < logos.length; j++) {
+          const a = logos[i];
+          const b = logos[j];
+
+          // Calculate overlap on X and Y axes
+          const dx = (a.x + a.w / 2) - (b.x + b.w / 2);
+          const dy = (a.y + a.h / 2) - (b.y + b.h / 2);
+          const combinedHalfW = (a.w + b.w) / 2;
+          const combinedHalfH = (a.h + b.h) / 2;
+
+          if (Math.abs(dx) < combinedHalfW && Math.abs(dy) < combinedHalfH) {
+            const overlapX = combinedHalfW - Math.abs(dx);
+            const overlapY = combinedHalfH - Math.abs(dy);
+
+            // Push logos apart along the axis with the shallowest overlap
+            if (overlapX < overlapY) {
+              const push = overlapX / 2;
+              if (dx > 0) {
+                a.x += push;
+                b.x -= push;
+                a.dirX = 1;
+                b.dirX = -1;
+              } else {
+                a.x -= push;
+                b.x += push;
+                a.dirX = -1;
+                b.dirX = 1;
+              }
+            } else {
+              const push = overlapY / 2;
+              if (dy > 0) {
+                a.y += push;
+                b.y -= push;
+                a.dirY = 1;
+                b.dirY = -1;
+              } else {
+                a.y -= push;
+                b.y += push;
+                a.dirY = -1;
+                b.dirY = 1;
+              }
+            }
+
+            a.pickNewColor();
+            b.pickNewColor();
+          }
+        }
       }
     }
 
@@ -208,7 +294,7 @@
       countEl.textContent = logos.length;
     }
 
-    // Button Controls
+    // UI Event Listeners
     document.getElementById('addOne').addEventListener('click', () => spawnLogos(1));
     document.getElementById('addTen').addEventListener('click', () => spawnLogos(10));
     document.getElementById('addHundred').addEventListener('click', () => spawnLogos(100));
@@ -219,21 +305,34 @@
       spawnLogos(1);
     });
 
-    // Click anywhere on the canvas to spawn a logo right under your cursor
+    speedSlider.addEventListener('input', (e) => {
+      baseSpeed = parseFloat(e.target.value);
+      speedValEl.textContent = baseSpeed + 'x';
+    });
+
+    collideToggle.addEventListener('change', (e) => {
+      enableCollisions = e.target.checked;
+    });
+
     canvas.addEventListener('mousedown', (e) => {
       spawnLogos(1, e.clientX, e.clientY);
     });
 
-    // Start with 1 logo
     spawnLogos(1);
 
-    // Animation Loop
     function animate() {
       ctx.fillStyle = '#0d0d0d';
       ctx.fillRect(0, 0, width, height);
 
       for (let i = 0; i < logos.length; i++) {
         logos[i].update();
+      }
+
+      if (enableCollisions && baseSpeed > 0) {
+        resolveCollisions();
+      }
+
+      for (let i = 0; i < logos.length; i++) {
         logos[i].draw();
       }
 
