@@ -2,329 +2,233 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bouncing DVD Logos - Browser Version</title>
+  <title>DVD Bounce + Speed & Collisions</title>
   <style>
-    * {
+    body {
       margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    html, body {
-      width: 100%;
-      height: 100%;
-      background-color: #0d0d0d;
+      background: #0d0d0d;
       overflow: hidden;
-      font-family: Arial, sans-serif;
-      color: #ffffff;
+      font-family: system-ui, sans-serif;
+      color: white;
       user-select: none;
     }
-    #canvas {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-    #ui-panel {
+    #panel {
       position: fixed;
-      top: 20px;
-      left: 20px;
-      z-index: 9999;
-      background: #1a1a1a;
-      border: 2px solid #333333;
+      top: 16px;
+      left: 16px;
+      background: #1c1c1c;
+      border: 1px solid #383838;
       border-radius: 10px;
-      padding: 16px;
-      width: 280px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
+      padding: 14px;
+      width: 260px;
+      z-index: 10;
     }
-    .row {
+    .buttons {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
+      gap: 6px;
       margin-bottom: 12px;
-      gap: 8px;
-    }
-    .row:last-child {
-      margin-bottom: 0;
     }
     button {
+      flex: 1;
       background: #2563eb;
       color: white;
       border: none;
-      padding: 8px 10px;
-      border-radius: 6px;
-      font-size: 13px;
+      padding: 7px;
+      border-radius: 5px;
       font-weight: bold;
       cursor: pointer;
-      flex: 1;
     }
-    button:hover {
-      background: #1d4ed8;
-    }
-    button.gray {
+    button.alt {
       background: #374151;
     }
-    button.gray:hover {
-      background: #4b5563;
+    .control {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 14px;
     }
     input[type="range"] {
-      width: 130px;
-      cursor: pointer;
+      width: 120px;
     }
-    input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      cursor: pointer;
-    }
-    .stats {
-      border-top: 1px solid #333;
-      padding-top: 10px;
+    .info {
+      display: flex;
+      justify-content: space-between;
       font-size: 13px;
-      color: #cccccc;
+      color: #aaa;
+      border-top: 1px solid #333;
+      padding-top: 8px;
     }
   </style>
 </head>
 <body>
 
-  <div id="ui-panel">
-    <div class="row">
-      <button id="btn-add-1">+1 DVD</button>
-      <button id="btn-add-10" class="gray">+10</button>
-      <button id="btn-add-100" class="gray">+100</button>
-      <button id="btn-reset" class="gray">Reset</button>
+  <div id="panel">
+    <div class="buttons">
+      <button id="add1">+1 DVD</button>
+      <button id="add10" class="alt">+10</button>
+      <button id="add100" class="alt">+100</button>
+      <button id="reset" class="alt">Reset</button>
     </div>
 
-    <div class="row">
-      <label for="slider-speed">Speed:</label>
-      <input type="range" id="slider-speed" min="0" max="20" step="0.5" value="4">
-      <strong id="label-speed" style="width: 36px; text-align: right;">4x</strong>
+    <div class="control">
+      <span>Speed:</span>
+      <input type="range" id="speed" min="0" max="15" step="0.5" value="3">
+      <strong id="speedLabel">3x</strong>
     </div>
 
-    <div class="row">
-      <label for="check-collide" style="cursor: pointer;">Bounce Off Each Other:</label>
-      <input type="checkbox" id="check-collide" checked>
+    <div class="control">
+      <label for="bounce">Bounce off each other</label>
+      <input type="checkbox" id="bounce" checked>
     </div>
 
-    <div class="row stats">
-      <div>Logos: <strong id="label-count" style="color: #fff;">1</strong></div>
-      <div>Corners: <strong id="label-corners" style="color: #fff;">0</strong></div>
+    <div class="info">
+      <span>Logos: <b id="count" style="color:#fff">1</b></span>
+      <span>Corners: <b id="corners" style="color:#fff">0</b></span>
     </div>
   </div>
 
-  <canvas id="canvas"></canvas>
+  <canvas id="screen"></canvas>
 
   <script>
-    const canvas = document.getElementById('canvas');
+    const canvas = document.getElementById('screen');
     const ctx = canvas.getContext('2d');
 
-    const sliderSpeed = document.getElementById('slider-speed');
-    const labelSpeed = document.getElementById('label-speed');
-    const checkCollide = document.getElementById('check-collide');
-    const labelCount = document.getElementById('label-count');
-    const labelCorners = document.getElementById('label-corners');
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+    window.onresize = () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    };
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    canvas.width = width;
-    canvas.height = height;
+    const colors = ['#ff0055', '#00ffaa', '#00aaff', '#ffaa00', '#aa00ff', '#ffff00'];
+    let speed = 3;
+    let collide = true;
+    let corners = 0;
+    let items = [];
 
-    window.addEventListener('resize', () => {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
-    });
+    const speedInput = document.getElementById('speed');
+    const speedLabel = document.getElementById('speedLabel');
+    const bounceInput = document.getElementById('bounce');
+    const countLabel = document.getElementById('count');
+    const cornersLabel = document.getElementById('corners');
 
-    let currentSpeed = 4;
-    let collisionsOn = true;
-    let cornerCount = 0;
-    let logos = [];
+    speedInput.oninput = () => {
+      speed = parseFloat(speedInput.value);
+      speedLabel.textContent = speed + 'x';
+    };
 
-    const palette = [
-      '#ff0055', '#00ffaa', '#00aaff', '#ffaa00',
-      '#aa00ff', '#ff2a00', '#00ff2a', '#ffff00'
-    ];
+    bounceInput.onchange = () => {
+      collide = bounceInput.checked;
+    };
 
-    class DVD {
-      constructor(x, y) {
-        this.w = 120;
-        this.h = 60;
-        this.x = (typeof x === 'number')
-          ? Math.max(0, Math.min(width - this.w, x - this.w / 2))
-          : Math.random() * Math.max(1, width - this.w);
-        this.y = (typeof y === 'number')
-          ? Math.max(0, Math.min(height - this.h, y - this.h / 2))
-          : Math.random() * Math.max(1, height - this.h);
+    function randomColor(exclude) {
+      let c = exclude;
+      while (c === exclude) {
+        c = colors[Math.floor(Math.random() * colors.length)];
+      }
+      return c;
+    }
 
-        this.vx = Math.random() < 0.5 ? 1 : -1;
-        this.vy = Math.random() < 0.5 ? 1 : -1;
-        this.color = palette[Math.floor(Math.random() * palette.length)];
+    function createDVD(x, y) {
+      const w = 120, h = 60;
+      items.push({
+        w,
+        h,
+        x: x !== undefined ? Math.max(0, Math.min(W - w, x - w / 2)) : Math.random() * (W - w),
+        y: y !== undefined ? Math.max(0, Math.min(H - h, y - h / 2)) : Math.random() * (H - h),
+        vx: Math.random() < 0.5 ? 1 : -1,
+        vy: Math.random() < 0.5 ? 1 : -1,
+        color: randomColor(null)
+      });
+      countLabel.textContent = items.length;
+    }
+
+    document.getElementById('add1').onclick = () => createDVD();
+    document.getElementById('add10').onclick = () => { for (let i = 0; i < 10; i++) createDVD(); };
+    document.getElementById('add100').onclick = () => { for (let i = 0; i < 100; i++) createDVD(); };
+    document.getElementById('reset').onclick = () => {
+      items = [];
+      corners = 0;
+      cornersLabel.textContent = '0';
+      createDVD();
+    };
+
+    canvas.onmousedown = (e) => createDVD(e.clientX, e.clientY);
+
+    createDVD();
+
+    function frame() {
+      ctx.fillStyle = '#0d0d0d';
+      ctx.fillRect(0, 0, W, H);
+
+      // Move and wall-bounce
+      for (const d of items) {
+        d.x += d.vx * speed;
+        d.y += d.vy * speed;
+
+        let hitX = false, hitY = false;
+
+        if (d.x <= 0) { d.x = 0; d.vx = 1; hitX = true; }
+        else if (d.x + d.w >= W) { d.x = W - d.w; d.vx = -1; hitX = true; }
+
+        if (d.y <= 0) { d.y = 0; d.vy = 1; hitY = true; }
+        else if (d.y + d.h >= H) { d.y = H - d.h; d.vy = -1; hitY = true; }
+
+        if (hitX || hitY) d.color = randomColor(d.color);
+        if (hitX && hitY) {
+          corners++;
+          cornersLabel.textContent = corners;
+        }
       }
 
-      changeColor() {
-        let next = this.color;
-        while (next === this.color) {
-          next = palette[Math.floor(Math.random() * palette.length)];
-        }
-        this.color = next;
-      }
+      // Logo-to-logo collisions
+      if (collide && speed > 0) {
+        for (let i = 0; i < items.length; i++) {
+          for (let j = i + 1; j < items.length; j++) {
+            const a = items[i];
+            const b = items[j];
 
-      move() {
-        this.x += this.vx * currentSpeed;
-        this.y += this.vy * currentSpeed;
+            if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) {
+              const ox = Math.min(a.x + a.w - b.x, b.x + b.w - a.x);
+              const oy = Math.min(a.y + a.h - b.y, b.y + b.h - a.y);
 
-        let hitWallX = false;
-        let hitWallY = false;
+              if (ox < oy) {
+                if (a.x < b.x) { a.x -= ox / 2; b.x += ox / 2; a.vx = -1; b.vx = 1; }
+                else { a.x += ox / 2; b.x -= ox / 2; a.vx = 1; b.vx = -1; }
+              } else {
+                if (a.y < b.y) { a.y -= oy / 2; b.y += oy / 2; a.vy = -1; b.vy = 1; }
+                else { a.y += oy / 2; b.y -= oy / 2; a.vy = 1; b.vy = -1; }
+              }
 
-        if (this.x <= 0) {
-          this.x = 0;
-          this.vx = 1;
-          hitWallX = true;
-        } else if (this.x + this.w >= width) {
-          this.x = width - this.w;
-          this.vx = -1;
-          hitWallX = true;
-        }
-
-        if (this.y <= 0) {
-          this.y = 0;
-          this.vy = 1;
-          hitWallY = true;
-        } else if (this.y + this.h >= height) {
-          this.y = height - this.h;
-          this.vy = -1;
-          hitWallY = true;
-        }
-
-        if (hitWallX || hitWallY) {
-          this.changeColor();
-        }
-        if (hitWallX && hitWallY) {
-          cornerCount++;
-          labelCorners.textContent = cornerCount;
+              a.color = randomColor(a.color);
+              b.color = randomColor(b.color);
+            }
+          }
         }
       }
 
-      draw() {
-        ctx.fillStyle = this.color;
-        ctx.font = 'italic bold 38px Arial, sans-serif';
+      // Draw
+      for (const d of items) {
+        ctx.fillStyle = d.color;
+        ctx.font = 'italic 900 38px Arial, sans-serif';
         ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('DVD', this.x + this.w / 2, this.y + 22);
+        ctx.fillText('DVD', d.x + d.w / 2, d.y + 34);
 
         ctx.beginPath();
-        ctx.ellipse(this.x + this.w / 2, this.y + 46, 48, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(d.x + d.w / 2, d.y + 48, 48, 8, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = '#0d0d0d';
         ctx.beginPath();
-        ctx.ellipse(this.x + this.w / 2, this.y + 46, 14, 2.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(d.x + d.w / 2, d.y + 48, 15, 2.5, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      requestAnimationFrame(frame);
     }
 
-    function checkCollisions() {
-      for (let i = 0; i < logos.length; i++) {
-        for (let j = i + 1; j < logos.length; j++) {
-          const a = logos[i];
-          const b = logos[j];
-
-          if (
-            a.x < b.x + b.w &&
-            a.x + a.w > b.x &&
-            a.y < b.y + b.h &&
-            a.y + a.h > b.y
-          ) {
-            const overlapX = Math.min(a.x + a.w - b.x, b.x + b.w - a.x);
-            const overlapY = Math.min(a.y + a.h - b.y, b.y + b.h - a.y);
-
-            if (overlapX < overlapY) {
-              if (a.x < b.x) {
-                a.x -= overlapX / 2;
-                b.x += overlapX / 2;
-                a.vx = -1;
-                b.vx = 1;
-              } else {
-                a.x += overlapX / 2;
-                b.x -= overlapX / 2;
-                a.vx = 1;
-                b.vx = -1;
-              }
-            } else {
-              if (a.y < b.y) {
-                a.y -= overlapY / 2;
-                b.y += overlapY / 2;
-                a.vy = -1;
-                b.vy = 1;
-              } else {
-                a.y += overlapY / 2;
-                b.y -= overlapY / 2;
-                a.vy = 1;
-                b.vy = -1;
-              }
-            }
-
-            a.changeColor();
-            b.changeColor();
-          }
-        }
-      }
-    }
-
-    function addLogos(num, x, y) {
-      for (let i = 0; i < num; i++) {
-        logos.push(new DVD(x, y));
-      }
-      labelCount.textContent = logos.length;
-    }
-
-    // Event listeners
-    document.getElementById('btn-add-1').onclick = () => addLogos(1);
-    document.getElementById('btn-add-10').onclick = () => addLogos(10);
-    document.getElementById('btn-add-100').onclick = () => addLogos(100);
-    document.getElementById('btn-reset').onclick = () => {
-      logos = [];
-      cornerCount = 0;
-      labelCorners.textContent = '0';
-      addLogos(1);
-    };
-
-    sliderSpeed.oninput = function () {
-      currentSpeed = parseFloat(this.value);
-      labelSpeed.textContent = currentSpeed + 'x';
-    };
-
-    checkCollide.onchange = function () {
-      collisionsOn = this.checked;
-    };
-
-    canvas.onmousedown = (e) => {
-      addLogos(1, e.clientX, e.clientY);
-    };
-
-    // Start
-    addLogos(1);
-
-    function loop() {
-      ctx.fillStyle = '#0d0d0d';
-      ctx.fillRect(0, 0, width, height);
-
-      for (let i = 0; i < logos.length; i++) {
-        logos[i].move();
-      }
-
-      if (collisionsOn && currentSpeed > 0) {
-        checkCollisions();
-      }
-
-      for (let i = 0; i < logos.length; i++) {
-        logos[i].draw();
-      }
-
-      requestAnimationFrame(loop);
-    }
-
-    loop();
+    frame();
   </script>
 </body>
 </html>
